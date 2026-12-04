@@ -6,8 +6,8 @@ Using the Claude app on the web or desktop? You do not need this plugin. Open Cu
 
 ## Install
 
-1. In Claude Code, type `/plugin marketplace add <marketplace>` and press Enter. Gruvelo gives you the marketplace address.
-2. Type `/plugin install gruvelo-knowledge@<marketplace-name>` and press Enter, then choose Install for you (user scope). If Claude Code says to run `/reload-plugins`, do that.
+1. In Claude Code, type `/plugin marketplace add oooah-ai/gruvelo-plugins` and press Enter.
+2. Type `/plugin install gruvelo-knowledge@gruvelo` and press Enter, then choose Install for you (user scope). If Claude Code says to run `/reload-plugins`, do that.
 3. Type `/mcp`, select the Gruvelo server (shown as a plugin server named gruvelo-company-knowledge) and sign in from its menu. Your browser opens. Sign in to Gruvelo, pick your organisation and approve access.
 4. Ask something, for example: What changed in our documents this week?
 

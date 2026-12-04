@@ -1,6 +1,7 @@
 {
   "name": "gruvelo",
   "owner": {"name": "Gruvelo"},
+  "metadata": {"description": "Gruvelo plugins for Claude Code: ask your company knowledge, with cited answers"},
   "plugins": [
     {
       "name": "gruvelo-knowledge",

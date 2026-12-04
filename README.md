@@ -12,4 +12,8 @@ Using the Claude app instead? You do not need this plugin. Add https://gruvelo.c
 
 The plugin README has the commands and the optional Memory capture sign-in.
 
+Documentation: https://gruvelo.com/docs/claude-code/
+
+Agents can read https://gruvelo.com/llms.txt for the full list of Gruvelo pages in Markdown.
+
 This repository is generated from the Gruvelo source. Do not edit it by hand.
