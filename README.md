@@ -8,6 +8,8 @@ This marketplace carries the Gruvelo knowledge plugin. It adds the Gruvelo conne
 2. Type `/plugin install gruvelo-knowledge@gruvelo` and press Enter, then choose Install for you.
 3. Type `/mcp`, select the Gruvelo server and sign in from its menu.
 
+Every release is tagged `v<version>`, and `main` only ever moves to a tagged release. To stay on one release, add the marketplace with its tag, for example `/plugin marketplace add oooah-ai/gruvelo-plugins#v1.1.9`. Tags are never moved or deleted.
+
 Using the Claude app instead? You do not need this plugin. Add https://gruvelo.com/mcp as a custom connector under Customize, then Connectors.
 
 The plugin README has the commands and the optional Memory capture sign-in.

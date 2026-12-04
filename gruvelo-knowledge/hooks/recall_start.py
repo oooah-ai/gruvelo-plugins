@@ -28,6 +28,7 @@ CHILD_TIMEOUT_S = 15
 RECALL_MODEL = 'haiku'
 SUGGESTION_KINDS = frozenset({'preference', 'procedural'})
 KINDS = SUGGESTION_KINDS | {'episodic', 'semantic'}
+OUTCOMES = frozenset({'worked', 'failed', 'abandoned'})
 ENVELOPE_TAG = 'gruvelo-notes'
 ALLOWED_TOOLS = ','.join((
     'mcp__gruvelo-company-knowledge__knowledge_readiness',
@@ -138,6 +139,9 @@ def render(notes: list[dict]) -> str:
         raw_kind = note.get('kind')
         kind = raw_kind if isinstance(raw_kind, str) and raw_kind in KINDS else 'note'
         marker = f'{kind}, suggestion' if kind in SUGGESTION_KINDS else kind
+        outcome = note.get('approach_result')
+        if isinstance(outcome, str) and outcome in OUTCOMES:
+            marker = f'{marker}, outcome: {outcome}'
         lines.append(f'- ({marker}) {clean_text(note["note_text"])}')
     lines.append(f'</{ENVELOPE_TAG}>')
     return '\n'.join(lines)
