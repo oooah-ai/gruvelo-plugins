@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -18,6 +19,7 @@ MAX_NOTES = 10
 MAX_CHARS = 2000
 MIN_TRUNCATED_CHARS = 100
 ELLIPSIS = '...'
+PARTIAL_ENTITY = re.compile(r'&[a-z]*$')
 RECENT_DAYS = 30
 SUGGESTION_PAGE = 20
 RECENT_PAGE = 30
@@ -123,7 +125,8 @@ def select_notes(notes: list, now: float) -> list[dict]:
         if len(text) > room:
             if room < MIN_TRUNCATED_CHARS:
                 continue
-            text = text[:room - len(ELLIPSIS)].rstrip() + ELLIPSIS
+            cut = PARTIAL_ENTITY.sub('', text[:room - len(ELLIPSIS)])
+            text = cut.rstrip() + ELLIPSIS
         chosen.append(dict(note, note_text=text))
         used += len(text)
     return chosen

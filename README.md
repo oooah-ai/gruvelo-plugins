@@ -17,3 +17,7 @@ Documentation: https://gruvelo.com/docs/claude-code/
 Agents can read https://gruvelo.com/llms.txt for the full list of Gruvelo pages in Markdown.
 
 This repository is generated from the Gruvelo source. Do not edit it by hand.
+
+## Licence
+
+The plugin files in this repository are released under the MIT licence (see LICENSE). The Gruvelo service itself is not covered by it.
