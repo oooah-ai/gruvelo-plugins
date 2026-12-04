@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "gruvelo-company-knowledge": {
+      "type": "http",
+      "url": "https://gruvelo.com/mcp"
+    }
+  }
+}

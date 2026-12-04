@@ -1,0 +1,15 @@
+# Gruvelo plugins for Claude Code
+
+This marketplace carries the Gruvelo knowledge plugin. It adds the Gruvelo connector and a short note at the start of each session that tells Claude when to use it. It edits none of your files.
+
+## Install
+
+1. In Claude Code, type `/plugin marketplace add oooah-ai/gruvelo-plugins` and press Enter.
+2. Type `/plugin install gruvelo-knowledge@gruvelo` and press Enter, then choose Install for you.
+3. Type `/mcp`, select the Gruvelo server and sign in from its menu.
+
+Using the Claude app instead? You do not need this plugin. Add https://gruvelo.com/mcp as a custom connector under Customize, then Connectors.
+
+The plugin README has the commands and the optional Memory capture sign-in.
+
+This repository is generated from the Gruvelo source. Do not edit it by hand.

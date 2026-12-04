@@ -1,0 +1,11 @@
+{
+  "name": "gruvelo",
+  "owner": {"name": "Gruvelo"},
+  "plugins": [
+    {
+      "name": "gruvelo-knowledge",
+      "source": "./gruvelo-knowledge",
+      "description": "Gruvelo knowledge skills, Memory capture hooks and slash commands"
+    }
+  ]
+}
