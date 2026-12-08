@@ -2,7 +2,7 @@
 name: "gruvelo-verify"
 description: "Use when the person wants to check how well Gruvelo search answers held-out questions."
 metadata:
-  version: "1.1.9"
+  version: "1.1.10"
 ---
 
 # Verify search on held-out questions

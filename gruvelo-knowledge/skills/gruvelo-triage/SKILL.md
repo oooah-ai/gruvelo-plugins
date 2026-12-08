@@ -2,7 +2,7 @@
 name: "gruvelo-triage"
 description: "Use when the person wants to see what still needs a human decision in Gruvelo review."
 metadata:
-  version: "1.1.9"
+  version: "1.1.10"
 ---
 
 # Triage the review queue
