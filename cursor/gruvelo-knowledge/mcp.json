@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "gruvelo-company-knowledge": {
+      "type": "http",
+      "url": "https://gruvelo.com/mcp",
+      "auth": {
+        "CLIENT_ID": "334b886e-7ac7-4d8b-8284-e410464d9ec2",
+        "scopes": [
+          "openid",
+          "offline_access"
+        ]
+      }
+    }
+  }
+}

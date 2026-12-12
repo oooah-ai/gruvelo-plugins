@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "gruvelo-company-knowledge": {
+      "type": "http",
+      "url": "https://gruvelo.com/mcp",
+      "oauth": {
+        "clientId": "4e3e20f2-fd42-4421-9262-a5ed6b352051",
+        "callbackPort": 53881
+      }
+    }
+  }
+}

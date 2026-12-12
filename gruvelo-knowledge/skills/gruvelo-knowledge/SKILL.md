@@ -2,7 +2,7 @@
 name: "gruvelo-knowledge"
 description: "Use with any Gruvelo company knowledge tool: the rules for searching, citing, proposing and judging."
 metadata:
-  version: "1.1.10"
+  version: "1.1.17"
 ---
 
 # Gruvelo knowledge rules

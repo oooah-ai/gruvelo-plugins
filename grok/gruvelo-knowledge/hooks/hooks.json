@@ -1,0 +1,82 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "GRUVELO_HOST=grok-build python3 \"${GROK_PLUGIN_ROOT}/hooks/session_start.py\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "GRUVELO_HOST=grok-build python3 \"${GROK_PLUGIN_ROOT}/hooks/recall_start.py\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "GRUVELO_HOST=grok-build python3 \"${GROK_PLUGIN_ROOT}/hooks/capture.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "GRUVELO_HOST=grok-build python3 \"${GROK_PLUGIN_ROOT}/hooks/capture.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "GRUVELO_HOST=grok-build python3 \"${GROK_PLUGIN_ROOT}/hooks/capture.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*__save_notes|CallDynamicTool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "GRUVELO_HOST=grok-build python3 \"${GROK_PLUGIN_ROOT}/hooks/filter.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__.*__save_notes|CallDynamicTool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "GRUVELO_HOST=grok-build python3 \"${GROK_PLUGIN_ROOT}/hooks/filter.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

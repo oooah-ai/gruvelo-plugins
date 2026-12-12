@@ -9,6 +9,9 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import host  # noqa: E402
 STATE_DIR = Path.home() / '.config' / 'gruvelo'
 LOG_PATH = STATE_DIR / 'capture.log'
 
@@ -17,7 +20,7 @@ def log(message: str) -> None:
     try:
         STATE_DIR.mkdir(parents=True, exist_ok=True)
         with LOG_PATH.open('a', encoding='utf-8') as handle:
-            handle.write(message.rstrip() + '\n')
+            handle.write(' '.join(message.split()) + '\n')
     except OSError:
         pass
 
@@ -31,7 +34,7 @@ def main() -> int:
     except Exception:
         log('capture: invalid stdin')
         return 0
-    if not isinstance(event, dict):
+    if not isinstance(event, dict) or host.claude_variant_should_exit(event):
         return 0
 
     run_py = HERE / 'run.py'
@@ -41,7 +44,7 @@ def main() -> int:
 
     env = os.environ.copy()
     env['GRUVELO_CAPTURE_CHILD'] = '1'
-    env.setdefault('CLAUDE_PLUGIN_ROOT', str(HERE.parent))
+    env.setdefault(host.selected_app().root_variable, str(HERE.parent))
     try:
         proc = subprocess.Popen(  # noqa: S603
             [sys.executable, str(run_py)],

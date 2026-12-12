@@ -2,7 +2,7 @@
 name: "gruvelo-judge"
 description: "Use when the person asks for blind, cited AI judgements on Gruvelo items awaiting review."
 metadata:
-  version: "1.1.10"
+  version: "1.1.17"
 ---
 
 # Judge the review queue

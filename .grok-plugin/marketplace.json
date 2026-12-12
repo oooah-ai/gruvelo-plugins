@@ -1,0 +1,16 @@
+{
+  "name": "gruvelo",
+  "owner": {
+    "name": "Gruvelo"
+  },
+  "metadata": {
+    "description": "Gruvelo plugins: ask your company knowledge, with cited answers"
+  },
+  "plugins": [
+    {
+      "name": "gruvelo-knowledge",
+      "source": "./grok/gruvelo-knowledge",
+      "description": "Gruvelo knowledge skills, Memory capture hooks and slash commands"
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 name: "gruvelo-readiness"
 description: "Use when the person asks where knowledge review stands in their Gruvelo workspace."
 metadata:
-  version: "1.1.10"
+  version: "1.1.17"
 ---
 
 # Knowledge review readiness

@@ -2,7 +2,7 @@
 name: "gruvelo-discover"
 description: "Use when the person wants to find workspace terms worth adding to the Gruvelo glossary."
 metadata:
-  version: "1.1.10"
+  version: "1.1.17"
 ---
 
 # Discover glossary terms

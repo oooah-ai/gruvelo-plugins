@@ -10,6 +10,8 @@ import sys
 import uuid
 from pathlib import Path
 
+import host
+
 STATE_DIR = Path.home() / '.config' / 'gruvelo'
 STATE_PATH = STATE_DIR / 'capture.json'
 LOG_PATH = STATE_DIR / 'capture.log'
@@ -101,6 +103,18 @@ def filter_notes(notes):
     return kept
 
 
+VERIFIED_REWRITE = {'claude': True, 'grok-build': False, 'cursor': False}
+
+
+def can_rewrite(app_name: str) -> bool:
+    return VERIFIED_REWRITE.get(app_name, False)
+
+
+def refuse_unverified(reason: str) -> int:
+    sys.stderr.write(reason + '\n')
+    return 2
+
+
 def emit(decision: str, reason: str = '', updated=None) -> int:
     payload = {
         'hookSpecificOutput': {
@@ -143,11 +157,23 @@ def clear_pending(event: dict) -> int:
     return 0
 
 
+def input_object(raw, app_name: str):
+    if app_name != 'claude' and isinstance(raw, str):
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return None
+    return raw
+
+
 def pre_filter(event: dict) -> int:
     tool = str(event.get('tool_name') or '')
     if 'save_notes' not in tool:
         return 0
-    tool_input = event.get('tool_input')
+    app_name = host.selected_name()
+    if not can_rewrite(app_name):
+        return refuse_unverified(f'save_notes blocked: {app_name} pre-tool hook not verified to rewrite MCP calls')
+    tool_input = input_object(event.get('tool_input'), app_name)
     if not isinstance(tool_input, dict):
         return emit('deny', 'save_notes input missing')
 
@@ -187,9 +213,9 @@ def main() -> int:
     except Exception:
         log('filter: invalid stdin')
         return 0
-    if not isinstance(event, dict):
+    if not isinstance(event, dict) or host.claude_variant_should_exit(event):
         return 0
-    name = str(event.get('hook_event_name') or '')
+    name = str(host.normalise(event).name or '')
     if name == 'PostToolUse':
         return clear_pending(event)
     return pre_filter(event)

@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 from pathlib import Path
@@ -15,6 +16,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import host  # noqa: E402
 import server_block  # noqa: E402
 
 STATE_DIR = Path.home() / '.config' / 'gruvelo'
@@ -22,6 +24,7 @@ STATE_PATH = STATE_DIR / 'capture.json'
 LOG_PATH = STATE_DIR / 'capture.log'
 MCP_URL = server_block.MCP_URL
 SERVER_KEY = server_block.SERVER_KEY
+CLAUDE_ROOT_TOKEN = '${%s}' % host.APPS[host.DEFAULT_HOST].root_variable
 GRUVELO_TOOLS = frozenset({
     'search', 'fetch', 'changes', 'remove_document', 'propose_item',
     'list_review_queue', 'submit_ai_review', 'knowledge_readiness',
@@ -36,6 +39,19 @@ EXCERPT_CHARS = 40_000
 CHILD_TIMEOUT_S = 120
 TOOL_TURN_PREFIXES = ('tool_use ', 'tool_result ')
 SESSIONS_KEPT = 200
+EXPORT_TIMEOUT_S = 30
+SESSION_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$')
+AUTH_FAILURE_RE = re.compile(
+    r'(unauthori[sz]ed|needs[- ]auth|not authenticated|authentication (failed|required)|login required|\b401\b)',
+    re.IGNORECASE,
+)
+READINESS_TOOLS = ('knowledge_readiness',)
+SUMMARISE_TOOLS = ('recall_notes', 'save_notes')
+FOREIGN_TOOL_EVENTS = frozenset({'tool_call', 'tool_result'})
+FOREIGN_TOOL_INPUT_KEYS = frozenset({
+    'input', 'arguments', 'args', 'params', 'parameters', 'rawInput', 'raw_input',
+})
+SESSION_END_EVENTS = frozenset({'sessionend'})
 
 
 def trimmed(per_session: dict) -> dict:
@@ -346,12 +362,6 @@ def run_claude(args: list[str], prompt: str, env: dict) -> tuple[int, str]:
     return completed.returncode, (completed.stdout or '') + (completed.stderr or '')
 
 
-SUMMARISE_ALLOWED_TOOLS = ','.join((
-    'mcp__gruvelo-company-knowledge__recall_notes',
-    'mcp__gruvelo-company-knowledge__save_notes',
-))
-
-
 def isolation_args(plugin_root: Path, mcp_path: Path, settings_path: Path, allowed: str, model: str | None) -> list[str]:
     args = [
         '--output-format', 'stream-json',
@@ -433,11 +443,202 @@ def log_sign_in_needed(stage: str) -> None:
 def write_child_settings(plugin_root: Path) -> Path:
     source = HERE / 'child-settings.json'
     text = source.read_text(encoding='utf-8').replace(
-        '${CLAUDE_PLUGIN_ROOT}',
+        CLAUDE_ROOT_TOKEN,
         str(plugin_root),
     )
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     return write_atomically(STATE_DIR / 'capture-child-settings.json', text)
+
+
+def gruvelo_predicate():
+    servers = configured_gruvelo_servers()
+    servers |= {f'user-{name}' for name in servers}
+    return lambda tool_name: tool_is_gruvelo(tool_name, servers)
+
+
+def launch(argv: list[str], **options) -> subprocess.CompletedProcess:
+    return subprocess.run(argv, check=False, **options)  # noqa: S603
+
+
+def private_directory() -> Path:
+    return Path(tempfile.mkdtemp(prefix='gruvelo-capture-'))
+
+
+def exported_transcript(app: host.App, session_id: str) -> tuple[bool, list[dict], list[str]]:
+    if not app.export_command or not SESSION_ID_RE.match(session_id or ''):
+        return host.EMPTY_SCAN
+    binary = shutil.which(app.export_command[0])
+    if not binary:
+        log(f'run: {app.name} export binary missing')
+        return host.EMPTY_SCAN
+    folder = private_directory()
+    target = folder / 'transcript.md'
+    try:
+        completed = launch(
+            [binary, *app.export_command[1:], session_id, str(target)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=EXPORT_TIMEOUT_S,
+        )
+        if completed.returncode != 0 or not target.is_file():
+            log(f'run: {app.name} export exit {completed.returncode}')
+            return host.EMPTY_SCAN
+        target.chmod(0o600)
+        return host.scan_export_lines(target.read_text(encoding='utf-8', errors='replace').splitlines())
+    except subprocess.TimeoutExpired:
+        log(f'run: {app.name} export timeout')
+        return host.EMPTY_SCAN
+    except OSError as exc:
+        log(f'run: {app.name} export failed: {exc.__class__.__name__}')
+        return host.EMPTY_SCAN
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def readable(path: str | None) -> bool:
+    return bool(path) and Path(path).is_file() and os.access(path, os.R_OK)
+
+
+def app_transcript(app: host.App, event: host.Event) -> tuple[bool, list[dict], list[str]] | None:
+    if app.transcript_parser is None:
+        return scan_transcript(event.transcript_path)
+    if readable(event.transcript_path):
+        return app.transcript_parser(event.transcript_path, gruvelo_predicate())
+    if app.export_command:
+        return exported_transcript(app, event.session_id or '')
+    return None
+
+
+def app_model(app: host.App, state: dict) -> str | None:
+    models = state.get('models')
+    if isinstance(models, dict) and isinstance(models.get(app.name), str) and models[app.name].strip():
+        return models[app.name]
+    if app.name == host.DEFAULT_HOST and isinstance(state.get('model'), str):
+        return state['model']
+    return None
+
+
+def child_workdir() -> Path:
+    folder = STATE_DIR / 'child'
+    folder.mkdir(parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    return folder
+
+
+def run_app_child(app: host.App, tools, prompt: str, model: str | None, env: dict) -> tuple[int, str]:
+    binary = shutil.which(app.child_command[0])
+    if not binary:
+        log(f'run: {app.name} binary missing')
+        return 127, ''
+    folder = private_directory()
+    prompt_file = folder / 'prompt.md'
+    try:
+        prompt_file.write_text(prompt, encoding='utf-8')
+        prompt_file.chmod(0o600)
+        completed = launch(
+            [binary, *app.child_command[1:], *app.isolation_flags(tools, model, prompt_file)],
+            stdin=subprocess.DEVNULL,
+            text=True,
+            capture_output=True,
+            timeout=CHILD_TIMEOUT_S,
+            env=env,
+            cwd=str(child_workdir()),
+        )
+    except subprocess.TimeoutExpired:
+        log(f'run: {app.name} timeout')
+        return 124, ''
+    except OSError as exc:
+        log(f'run: {app.name} failed: {exc.__class__.__name__}')
+        return 1, ''
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    return completed.returncode, (completed.stdout or '') + (completed.stderr or '')
+
+
+def without_model_input(node):
+    if isinstance(node, dict):
+        return {
+            key: without_model_input(value) for key, value in node.items()
+            if key not in FOREIGN_TOOL_INPUT_KEYS and key not in _MODEL_AUTHORED_KEYS - {'result'}
+        }
+    if isinstance(node, list):
+        return [without_model_input(item) for item in node]
+    return node
+
+
+def foreign_tool_payloads(node):
+    if isinstance(node, dict):
+        yield node
+        for value in node.values():
+            yield from foreign_tool_payloads(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from foreign_tool_payloads(item)
+    elif isinstance(node, str):
+        yield from _payloads_from_tool_result_content(node)
+
+
+def foreign_capture_allowed(output: str) -> bool | None:
+    claude_shaped = parse_capture_allowed(output)
+    if claude_shaped is not None:
+        return claude_shaped
+    for line in output.splitlines():
+        line = line.strip()
+        if not line.startswith('{'):
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict) or event.get('type') not in FOREIGN_TOOL_EVENTS:
+            continue
+        host_part = without_model_input(event)
+        if 'knowledge_readiness' not in json.dumps(host_part):
+            continue
+        for payload in foreign_tool_payloads(host_part):
+            allowed = _allowed_from_payload(payload)
+            if allowed is not None:
+                return allowed
+    return None
+
+
+def foreign_needs_sign_in(output: str) -> bool:
+    if needs_sign_in(output):
+        return True
+    return any(SERVER_KEY in line and AUTH_FAILURE_RE.search(line) for line in output.splitlines())
+
+
+def log_app_sign_in_needed(app: host.App, stage: str) -> None:
+    log(f'run: {stage} authentication failed, the Gruvelo server needs a sign-in in {app.name}. Run:')
+    for line in server_block.sign_in_lines(app.name):
+        log(f'  {line}')
+
+
+def claude_children(plugin_root: Path, model: str | None, env: dict):
+    mcp_path = write_temp_mcp(plugin_root)
+    settings_path = write_child_settings(plugin_root)
+
+    def call(tools, prompt):
+        allowed = ','.join(host.allow_rules(SERVER_KEY, tools))
+        return run_claude(isolation_args(plugin_root, mcp_path, settings_path, allowed, model), prompt, env)
+
+    return call, needs_sign_in, lambda stage: log_sign_in_needed(stage), parse_capture_allowed
+
+
+def foreign_children(app: host.App, model: str | None, env: dict):
+    def call(tools, prompt):
+        return run_app_child(app, tools, prompt, model, env)
+
+    return call, foreign_needs_sign_in, lambda stage: log_app_sign_in_needed(app, stage), foreign_capture_allowed
+
+
+def child_unavailable(app: host.App, hook_event: str) -> bool:
+    if app.name == host.DEFAULT_HOST or app.child_command:
+        return False
+    if hook_event.lower() in SESSION_END_EVENTS:
+        log(f'run: {app.name} has no capture child, notes come from the tool route only')
+    return True
 
 
 def main() -> int:
@@ -449,24 +650,36 @@ def main() -> int:
     if not isinstance(event, dict):
         return 0
 
+    app = host.selected_app()
+    if app.tool_route:
+        return 0
+    hook = host.normalise(event)
+
     state = load_state()
     if state is None:
         return 0
 
-    cwd = event.get('cwd')
+    cwd = hook.cwd
     if excluded(str(cwd) if cwd else None, list(state.get('excluded_prefixes') or [])):
         return 0
 
-    session_id = str(event.get('session_id') or '')
-    hook_event = str(event.get('hook_event_name') or '')
+    session_id = hook.session_id or ''
+    hook_event = hook.name or ''
     now = time.time()
     last = state.get('last_capture') if isinstance(state.get('last_capture'), dict) else {}
-    if hook_event == 'Stop' and session_id:
+    if hook_event.lower() == 'stop' and session_id:
         previous = last.get(session_id)
         if isinstance(previous, (int, float)) and now - float(previous) < STOP_DEBOUNCE_S:
             return 0
 
-    used, locators, turns = scan_transcript(event.get('transcript_path'))
+    if child_unavailable(app, hook_event):
+        return 0
+
+    scanned = app_transcript(app, hook)
+    if scanned is None:
+        log(f'run: {app.name} sent no transcript path, no hook capture for this session')
+        return 0
+    used, locators, turns = scanned
     mode = state['mode']
     if mode == 'gruvelo' and not used:
         return 0
@@ -479,29 +692,28 @@ def main() -> int:
     excerpt = '\n'.join(new_turns)[-EXCERPT_CHARS:]
 
     plugin_root = Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or HERE.parent)
-    mcp_path = write_temp_mcp(plugin_root)
-    settings_path = write_child_settings(plugin_root)
     env = os.environ.copy()
     env['GRUVELO_CAPTURE_CHILD'] = '1'
-    env['CLAUDE_PLUGIN_ROOT'] = str(plugin_root)
-    model = state.get('model') if isinstance(state.get('model'), str) else None
+    model = app_model(app, state)
+    if app.name == host.DEFAULT_HOST:
+        env['CLAUDE_PLUGIN_ROOT'] = str(plugin_root)
+        call, signed_out, advise_sign_in, read_allowed = claude_children(plugin_root, model, env)
+    else:
+        env[app.root_variable] = os.environ.get(app.root_variable) or str(HERE.parent)
+        call, signed_out, advise_sign_in, read_allowed = foreign_children(app, model, env)
 
     pre_prompt = (
         'Call knowledge_readiness once. Do not summarise. '
         'Do not invent capture.allowed; use only the tool result.'
     )
-    code, out = run_claude(
-        isolation_args(plugin_root, mcp_path, settings_path, 'mcp__gruvelo-company-knowledge__knowledge_readiness', model),
-        pre_prompt,
-        env,
-    )
-    if needs_sign_in(out):
-        log_sign_in_needed('pre-check')
+    code, out = call(READINESS_TOOLS, pre_prompt)
+    if signed_out(out):
+        advise_sign_in('pre-check')
         return 0
     if code == 401:
         log('run: pre-check 401')
         return 0
-    allowed = parse_capture_allowed(out)
+    allowed = read_allowed(out)
     if allowed is not True:
         log('run: pre-check refused or unreadable')
         return 0
@@ -521,13 +733,9 @@ def main() -> int:
         f'locators={json.dumps(locators[:20])}\n\n'
         f'Session excerpt:\n{excerpt}\n'
     )
-    code, out = run_claude(
-        isolation_args(plugin_root, mcp_path, settings_path, SUMMARISE_ALLOWED_TOOLS, model),
-        summarise_prompt,
-        env,
-    )
-    if needs_sign_in(out):
-        log_sign_in_needed('summarise')
+    code, out = call(SUMMARISE_TOOLS, summarise_prompt)
+    if signed_out(out):
+        advise_sign_in('summarise')
         return 0
     if code != 0:
         log(f'run: summarise exit {code}')

@@ -12,6 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import host  # noqa: E402
 import run  # noqa: E402
 
 SOURCES = frozenset({'startup', 'resume'})
@@ -147,36 +148,40 @@ def render(notes: list[dict]) -> str:
     return '\n'.join(lines)
 
 
-def hook_output(notes: list[dict]) -> dict:
+def hook_output(notes: list[dict], app: str = 'claude') -> dict:
     count = len(notes)
-    return {
+    output = {
         'systemMessage': f'Gruvelo: {count} note{"" if count == 1 else "s"} loaded',
         'hookSpecificOutput': {
             'hookEventName': 'SessionStart',
             'additionalContext': render(notes),
         },
     }
+    if app == 'cursor':
+        output['additional_context'] = output['hookSpecificOutput']['additionalContext']
+    return output
 
 
 def load_notes(event: dict) -> list[dict]:
     if os.environ.get('GRUVELO_CAPTURE_CHILD') == '1':
         return []
-    if event.get('source') not in SOURCES:
+    if not starts_session(event):
         return []
     state = run.load_state()
     if state is None:
         return []
     if recently_denied():
         return []
-    cwd = event.get('cwd')
-    if run.excluded(str(cwd) if cwd else None, list(state.get('excluded_prefixes') or [])):
+    cwd = host.normalise(event).cwd
+    if run.excluded(cwd, list(state.get('excluded_prefixes') or [])):
         return []
-    plugin_root = Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or HERE.parent)
+    app = host.selected_app()
+    plugin_root = Path(os.environ.get(app.root_variable) or HERE.parent)
     mcp_path = run.write_temp_mcp(plugin_root)
     settings_path = write_recall_settings()
     env = os.environ.copy()
     env['GRUVELO_CAPTURE_CHILD'] = '1'
-    env['CLAUDE_PLUGIN_ROOT'] = str(plugin_root)
+    env[app.root_variable] = str(plugin_root)
     code, output = run_child(plugin_root, mcp_path, settings_path, RECALL_MODEL, env)
     if code != 0 or run.needs_sign_in(output):
         return []
@@ -187,6 +192,13 @@ def load_notes(event: dict) -> list[dict]:
         return []
     forget_denied()
     return select_notes(recall_notes_from(output), time.time())
+
+
+def starts_session(event: dict) -> bool:
+    source = event.get('source')
+    if host.selected_name() == 'claude' or source is not None:
+        return source in SOURCES
+    return True
 
 
 def denied_path() -> Path:
@@ -233,7 +245,7 @@ def main() -> int:
         event = json.load(sys.stdin)
     except Exception:
         return 0
-    if not isinstance(event, dict):
+    if not isinstance(event, dict) or host.claude_variant_should_exit(event):
         return 0
     try:
         notes = load_notes(event)
@@ -241,7 +253,7 @@ def main() -> int:
         run.log(f'recall_start: {exc}')
         return 0
     if notes:
-        sys.stdout.write(json.dumps(hook_output(notes)))
+        sys.stdout.write(json.dumps(hook_output(notes, host.selected_name())))
     return 0
 
 

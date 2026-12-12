@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "GRUVELO_HOST=cursor python3 \"${CURSOR_PLUGIN_ROOT}/hooks/session_start.py\"",
+        "timeout": 5
+      },
+      {
+        "command": "GRUVELO_HOST=cursor python3 \"${CURSOR_PLUGIN_ROOT}/hooks/recall_start.py\"",
+        "timeout": 20
+      }
+    ],
+    "sessionEnd": [
+      {
+        "command": "GRUVELO_HOST=cursor python3 \"${CURSOR_PLUGIN_ROOT}/hooks/capture.py\"",
+        "timeout": 5
+      }
+    ],
+    "preCompact": [
+      {
+        "command": "GRUVELO_HOST=cursor python3 \"${CURSOR_PLUGIN_ROOT}/hooks/capture.py\"",
+        "timeout": 5
+      }
+    ],
+    "stop": [
+      {
+        "command": "GRUVELO_HOST=cursor python3 \"${CURSOR_PLUGIN_ROOT}/hooks/capture.py\"",
+        "timeout": 5
+      }
+    ],
+    "beforeMCPExecution": [
+      {
+        "command": "GRUVELO_HOST=cursor python3 \"${CURSOR_PLUGIN_ROOT}/hooks/filter.py\"",
+        "timeout": 5
+      }
+    ]
+  }
+}
